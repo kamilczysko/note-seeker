@@ -1,3 +1,27 @@
+const color = "#FF8B5A"
+let playhead = 0
+let mainPlot = null
+let uRanger = null
+
+function playheadPlugin(getX) {
+  return {
+    hooks: {
+      draw: [
+        (u) => {
+          const x = u.valToPos(getX(), "x", true)
+          const ctx = u.ctx
+
+          ctx.beginPath()
+          ctx.moveTo(x, u.bbox.top)
+          ctx.lineTo(x, u.bbox.top + u.bbox.height)
+          ctx.strokeStyle = "orange"
+          ctx.stroke()
+        }
+      ]
+    }
+  }
+}
+
 function refreshPlot(data, onRangeChange) {
     document.getElementById("plot").innerHTML = ""
 
@@ -89,7 +113,7 @@ function refreshPlot(data, onRangeChange) {
     function zoom(newLft, newWid) {
         minMax.min = uRanger.posToVal(newLft, 'x');
         minMax.max = uRanger.posToVal(newLft + newWid, 'x');
-        uZoomed.setScale('x', minMax);
+        mainPlot.setScale('x', minMax);
     }
 
     function bindMove(e, onMove) {
@@ -146,9 +170,10 @@ function refreshPlot(data, onRangeChange) {
         series: [
             {},
             {
-                stroke: "red",
+                stroke: color,
             }
         ],
+        plugins: [playheadPlugin(() => playhead)],
         hooks: {
             ready: [
                 uRanger => {
@@ -175,13 +200,13 @@ function refreshPlot(data, onRangeChange) {
             setSelect: [
                 uRanger => {
                     zoom(uRanger.select.left, uRanger.select.width);
-                    onRangeChange(Math.round(uRanger.posToVal(uRanger.select.left, "x")), (Math.round(data[0].length / uRanger.bbox.width / 0.5) * uRanger.select.width))
+                    onRangeChange(uRanger.posToVal(uRanger.select.left, "x"), (data[0].length / uRanger.bbox.width / 0.5) * uRanger.select.width)
                 }
             ],
         }
     };
 
-    let uRanger = new uPlot(rangerOpts, data, document.getElementById("plot"));
+    uRanger = new uPlot(rangerOpts, data, document.getElementById("plot"));
 
     const zoomedOpts = {
         width: window.innerWidth,
@@ -204,13 +229,14 @@ function refreshPlot(data, onRangeChange) {
         },
         series: [
             {
-                label: "x",
+                label: "time[s]",
             },
             {
-                label: "Time[s]",
-                stroke: "red",
+                label: "amplitude",
+                stroke: color,
             }
         ],
+        // plugins: [playheadPlugin(() => playhead)],
         hooks: {
             setScale: [
                 uZoomed => {
@@ -222,7 +248,7 @@ function refreshPlot(data, onRangeChange) {
         }
     };
 
-    let uZoomed = new uPlot(zoomedOpts, data, document.getElementById("plot"));
+    mainPlot = new uPlot(zoomedOpts, data, document.getElementById("plot"));
 }
 
 refreshPlot([[0], [0]], null)

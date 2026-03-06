@@ -1,8 +1,8 @@
 let sound = []
 let sampleRate = 100
 
-let rangeStart = 0
-let rangeDuration = 0
+let rangeStartInSeconds = 0
+let rangeDurationInSeconds = 0
 
 document.getElementById("wavInput").onchange = async (e) => {
     const file = e.target.files[0];
@@ -22,22 +22,25 @@ document.getElementById("wavInput").onchange = async (e) => {
     })
 
     refreshPlot(data, (start, duration) => {
-        rangeStart = start
-        rangeDuration = duration
+        rangeStartInSeconds = start
+        rangeDurationInSeconds = duration
     })
     sound = samples
-    rangeDuration = samples.length
+    rangeDurationInSeconds = samples.length
     sampleRate = audioBuffer.sampleRate
 };
 
 let ctx = null
 let playing = false
-let startPlayingTime = null
+let startPlayingTimeRange = null
+let startPlaying = null
 
 function tick() {
     if (!playing) { return }
     if (ctx == null) { return }
-    const t = ctx.currentTime - startPlayingTime
+    const t = ctx.currentTime - startPlaying
+    playhead = t + startPlayingTimeRange
+    uRanger.redraw()
     document.getElementById("timer").innerText = t.toFixed(3) + " s"
     requestAnimationFrame(tick)
 }
@@ -45,8 +48,6 @@ function tick() {
 document.getElementById("play").onclick = () => {
     if (sound == null || sound.length == 0) { return }
     if (!ctx) ctx = new AudioContext()
-
-        
 
     const buffer = ctx.createBuffer(
         1,
@@ -63,11 +64,15 @@ document.getElementById("play").onclick = () => {
     src.onended = () => {
         document.getElementById("play").classList.remove("playing")
         playing = false
+        playhead = startPlayingTimeRange
     }
 
-    src.start(0, rangeStart / sampleRate, rangeDuration / sampleRate)
+    startPlaying = ctx.currentTime
+
+    startPlayingTimeRange = rangeStartInSeconds
+
+    src.start(0, rangeStartInSeconds, rangeDurationInSeconds / sampleRate)
     playing = true
-    startPlayingTime = ctx.currentTime
     document.getElementById("play").classList.add("playing")
     tick()
 }
