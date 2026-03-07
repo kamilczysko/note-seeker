@@ -117,27 +117,84 @@ function findClosestBin(freq, spectrum) {
     return closest
 }
 
-function findNote(samplingFreq, signal) {
+function filterNotes(freqs, tolerance = 5) {
+    const sorted = freqs.slice().sort((a, b) => a - b);
+
+    const filtered = [];
+
+    for (let i = 0; i < sorted.length; i++) {
+        let isHarmonic = false;
+
+        for (let j = 0; j < filtered.length; j++) {
+            const ratio = sorted[i] / filtered[j];
+            for (let h = 2; h <= 6; h++) {
+                if (Math.abs(ratio - h) < tolerance / 100) {
+                    isHarmonic = true;
+                    break;
+                }
+            }
+            if (isHarmonic) break;
+        }
+
+        if (!isHarmonic) {
+            filtered.push(sorted[i]);
+        }
+    }
+
+    return filtered;
+}
+
+function findNote(samplingFreq, signal, numberOfNotes = 6) {
     const spectrum = fft(samplingFreq, signal)
     let hpsSpectrum = hps(spectrum)
+    const detectedNotesFreqs = []
 
-    let index = 0;
-    let maxVal = -Infinity
-    for (let i = 0; i < hpsSpectrum.length; i++) {
-        if (hpsSpectrum[i] > maxVal) {
-            maxVal = hpsSpectrum[i]
-            index = i
+    const workingSpectrum = {
+        x: spectrum.x.slice(),
+        y: spectrum.y.slice()
+    }
+
+    const BIN_OFFSET = 5
+    const MAX_HARMONICS = 10
+
+    for (let n = 0; n < numberOfNotes; n++) {
+        let maxIndex = 0
+        let maxVal = -Infinity
+        for (let i = 0; i < hpsSpectrum.length; i++) {
+            if (hpsSpectrum[i] > maxVal) {
+                maxVal = hpsSpectrum[i]
+                maxIndex = i
+            }
+        }
+
+        if (maxVal <= 0) break
+
+        let fundamentalFreq = workingSpectrum.x[maxIndex]
+
+        for (let div = 2; div <= MAX_HARMONICS; div++) {
+            const candidateFreq = fundamentalFreq / div
+            const closest = findClosestBin(candidateFreq, workingSpectrum)
+            if (workingSpectrum.y[closest] > workingSpectrum.y[maxIndex] * 0.5) {
+                fundamentalFreq = workingSpectrum.x[closest]
+                maxIndex = closest
+            }
+        }
+
+        detectedNotesFreqs.push(fundamentalFreq)
+
+        for (let h = 1; h <= MAX_HARMONICS; h++) {
+            const harmonicFreq = fundamentalFreq * h
+            const closest = findClosestBin(harmonicFreq, workingSpectrum)
+            for (let i = Math.max(0, closest - BIN_OFFSET); i <= Math.min(workingSpectrum.y.length - 1, closest + BIN_OFFSET); i++) {
+                hpsSpectrum[i] = 0
+                workingSpectrum.y[i] = 0
+            }
         }
     }
-    let closestIndex = index
-    let f0 = spectrum.x[index]
-    for (let div = 2; div <= 6; div++) {
-        const candidate = f0 / div
-        closestIndex = findClosestBin(candidate, spectrum)
-        if (spectrum.y[closestIndex] > spectrum.y[closestIndex + 1] && spectrum.y[closestIndex] > spectrum.y[closestIndex - 1]) {
-            f0 = spectrum.x[closestIndex]
-            break 
-        }
-    }
-    console.log(f0)
+
+    detectedNotesFreqs.sort((a, b) => a - b)
+    const foundNotes = filterNotes(detectedNotesFreqs)
+
+    console.log(foundNotes)
+    return foundNotes
 }
