@@ -20,15 +20,8 @@ function calculateFFT(signal) {
         return [signal[0]]
     }
 
-    const signalToProcess = new Float32Array(N)
-
-    signal.forEach((element, i) => { //hann window
-        const multiplier = 0.5 * (1 - Math.cos(2 * Math.PI * i / (N - 1)))
-        signalToProcess[i] = (element * multiplier)
-    });
-
-    const even = signalToProcess.filter((_, i) => i % 2 === 0)
-    const odd = signalToProcess.filter((_, i) => i % 2 === 1)
+    const even = signal.filter((_, i) => i % 2 === 0)
+    const odd = signal.filter((_, i) => i % 2 === 1)
 
     const evenSignal = calculateFFT(even)
     const oddSignal = calculateFFT(odd)
@@ -59,19 +52,28 @@ function fft(samplingFreq, signal) {
         signal.push(0.0)
     }
 
-    const toCalculate = signal.map((a) => {
+    const newN = signal.length
+
+    const signalToProcess = new Float32Array(newN)
+
+    signal.forEach((element, i) => { //hann window
+        const multiplier = 0.5 * (1 - Math.cos(2 * Math.PI * i / (newN - 1)))
+        signalToProcess[i] = (element * multiplier)
+    });
+
+    const toCalculate = Array.from(signalToProcess).map((a) => {
         return { im: 0, re: a }
     })
     const spectrum = calculateFFT(toCalculate)
     const spectrumY = spectrum.map((e, i) => {
-        let amp = (Math.sqrt(e.re * e.re + e.im * e.im) / N)
+        let amp = (Math.sqrt(e.re * e.re + e.im * e.im) / newN)
         if (i !== 0) {
             amp = amp * 2
         }
         return amp
     })
-    const spectrumX = spectrum.map((_, i) => i * samplingFreq / N)
-    const half = Math.floor(N / 2)
+    const spectrumX = spectrum.map((_, i) => i * samplingFreq / newN)
+    const half = Math.floor(newN / 2)
 
     const wholeSpectrum = { x: spectrumX.slice(0, half), y: spectrumY.slice(0, half) }
     const filteredSpectrum = { x: [], y: [] }
@@ -98,17 +100,44 @@ function hps(spectrum) {
     return hps;
 }
 
-export function findNote(samplingFreq, signal) {
+function findClosestBin(freq, spectrum) {
+
+    let closest = 0
+    let diff = Infinity
+
+    for (let i = 0; i < spectrum.x.length; i++) {
+        const d = Math.abs(spectrum.x[i] - freq)
+
+        if (d < diff) {
+            diff = d
+            closest = i
+        }
+    }
+
+    return closest
+}
+
+function findNote(samplingFreq, signal) {
     const spectrum = fft(samplingFreq, signal)
-    let hps = hps(spectrum)
+    let hpsSpectrum = hps(spectrum)
 
     let index = 0;
     let maxVal = -Infinity
-    for(let i = 0; i < hps.length; i ++) {
-        if(hps[i] > maxVal) {
-            maxVal = hps[i]
+    for (let i = 0; i < hpsSpectrum.length; i++) {
+        if (hpsSpectrum[i] > maxVal) {
+            maxVal = hpsSpectrum[i]
             index = i
         }
     }
-    console.log(spectrum.x[index])
+    let closestIndex = index
+    let f0 = spectrum.x[index]
+    for (let div = 2; div <= 6; div++) {
+        const candidate = f0 / div
+        closestIndex = findClosestBin(candidate, spectrum)
+        if (spectrum.y[closestIndex] > spectrum.y[closestIndex + 1] && spectrum.y[closestIndex] > spectrum.y[closestIndex - 1]) {
+            f0 = spectrum.x[closestIndex]
+            break 
+        }
+    }
+    console.log(f0)
 }

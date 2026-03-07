@@ -77,4 +77,5 @@ document.getElementById("play").onclick = () => {
     playing = true
     document.getElementById("play").classList.add("playing")
     tick()
+    findNote(sampleRate, Array.from(sound));
 }
