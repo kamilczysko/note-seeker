@@ -1,13 +1,38 @@
+:root {
+    --bg: #FFFBF1;
+    --section: #FFF2D0;
+    --controls: #FFB2B2;
+    --text: #E36A6A;
+}
+
+body {
+    background-color: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+}
+
 header {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    background-color: var(--section);
+    width: 100%;
 }
 
 header menu {
     display: flex;
     flex-direction: row;
+    background-color: var(--section);
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    width: 100%;
+    margin-bottom: 0;
+    padding-bottom: .5rem;
 }
 
 h1 {
@@ -19,12 +44,14 @@ h1 {
 
 button {
     border: none;
-    background-color: rgba(255, 0, 0, 0);
+    background-color: var(--controls);
     cursor: pointer;
     display: flex;
     justify-content: center;
     align-items: center;
-    border-radius: 10px;
+    border-radius: 5px;
+    height: 25px;
+    color: var(--text);
 }
 
 button:hover {
@@ -33,22 +60,29 @@ button:hover {
 }
 
 button:active {
-    scale: 1.15;
+    scale: 1.2;
     background-color: rgba(0, 0, 0, 0.139);
 }
 
 main {
+    margin-top: 1rem;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    width: 97vw;
+    background-color: var(--section);
+    border-radius: 1rem;
 }
 
 main menu {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 15px;
+    gap: 1rem;
+    margin-bottom: 0;
+    padding-top: 1rem;
+    width: 100%;
 }
 
 .plot {
@@ -56,17 +90,17 @@ main menu {
 }
 
 .playing {
-      animation-name: color;
-      animation-duration: .75s;
-      animation-iteration-count: infinite;
-      animation-direction: alternate-reverse;
-      animation-timing-function: ease;
+    animation-name: color;
+    animation-duration: .75s;
+    animation-iteration-count: infinite;
+    animation-direction: alternate-reverse;
+    animation-timing-function: ease;
 }
 
 
 @keyframes color {
-  to {
-    background-color: rgba(0, 128, 0, 0.337);
+    to {
+        background-color: rgba(0, 128, 0, 0.337);
     }
 }
 

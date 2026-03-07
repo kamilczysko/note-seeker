@@ -3,6 +3,8 @@ let playhead = 0
 let mainPlot = null
 let uRanger = null
 
+const PLOT_WIDTH = document.getElementById("plot").getBoundingClientRect().width
+
 function playheadPlugin(getX) {
   return {
     hooks: {
@@ -144,7 +146,7 @@ function refreshPlot(data, onRangeChange) {
     }
 
     const rangerOpts = {
-        width: window.innerWidth,
+        width: PLOT_WIDTH,
         height: 100,
         cursor: {
             x: false,
@@ -209,8 +211,8 @@ function refreshPlot(data, onRangeChange) {
     uRanger = new uPlot(rangerOpts, data, document.getElementById("plot"));
 
     const zoomedOpts = {
-        width: window.innerWidth,
-        height: 200,
+        width: PLOT_WIDTH,
+        height: 125,
         cursor: {
             drag: {
                 x: true,

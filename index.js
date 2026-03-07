@@ -16,18 +16,20 @@ document.getElementById("wavInput").onchange = async (e) => {
         [],
         []
     ]
+
+    sound = samples
+    rangeDurationInSeconds = samples.length
+    sampleRate = audioBuffer.sampleRate
+    
     samples.forEach((v, i) => {
         data[1].push(v)
-        data[0].push(i / audioBuffer.sampleRate)
+        data[0].push(i / sampleRate)
     })
 
     refreshPlot(data, (start, duration) => {
         rangeStartInSeconds = start
         rangeDurationInSeconds = duration
     })
-    sound = samples
-    rangeDurationInSeconds = samples.length
-    sampleRate = audioBuffer.sampleRate
 };
 
 let ctx = null

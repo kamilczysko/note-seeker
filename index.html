@@ -26,7 +26,7 @@
             </button>
         </menu>
     </header>
-    <main>
+    <main id="main">
         <menu>
             <button id="record">
                 <span style="color:red; font-size: 2.75rem;"> • </span> Record chord
@@ -37,16 +37,16 @@
                 </button>
                 <input type="file" id="wavInput" accept=".wav" hidden>
             </div>
-
+            <div class="playerPanel">
+                <button id="play">
+                    <span style="font-size: 1.5rem;"> ► </span>
+                </button>
+                <span class="timer" id="timer">0.000s</span>
+            </div>
         </menu>
+        <div id="plot" class="plot">
 
-        <div class="playerPanel">
-            <button id="play">
-                <span style="font-size: 1.5rem;"> ► </span>
-            </button>
-            <span class="timer" id="timer"></span>
         </div>
-        <div id="plot" class="plot"></div>
         <script src="uPlot/dist/uPlot.iife.js"></script>
         <script src="/plot.js"></script>
     </main>
