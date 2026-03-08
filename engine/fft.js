@@ -40,7 +40,8 @@ function calculateFFT(signal) {
 
     return out
 }
-function fft(samplingFreq, signal) {
+function fft(samplingFreq, inputSignal) {
+    const signal = Array.from(inputSignal.slice())
     const N = signal.length
 
     if (N === 1) {
@@ -144,6 +145,15 @@ function filterNotes(freqs, tolerance = 5) {
     return filtered;
 }
 
+const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+
+function freqToNoteName(freq) {
+    const A4 = 440;
+    const n = Math.round(12 * Math.log2(freq / A4));
+    const noteIndex = (n + 9) % 12;
+    return NOTE_NAMES[noteIndex];
+}
+
 function findNote(samplingFreq, signal, numberOfNotes = 6) {
     const spectrum = fft(samplingFreq, signal)
     let hpsSpectrum = hps(spectrum)
@@ -193,8 +203,5 @@ function findNote(samplingFreq, signal, numberOfNotes = 6) {
     }
 
     detectedNotesFreqs.sort((a, b) => a - b)
-    const foundNotes = filterNotes(detectedNotesFreqs)
-
-    console.log(foundNotes)
-    return foundNotes
+    return filterNotes(detectedNotesFreqs).map((noteFreq) => freqToNoteName(noteFreq))
 }

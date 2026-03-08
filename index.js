@@ -29,7 +29,13 @@ document.getElementById("wavInput").onchange = async (e) => {
     refreshPlot(data, (start, duration) => {
         rangeStartInSeconds = start
         rangeDurationInSeconds = duration
+        // const startSample = rangeStartInSeconds * sampleRate
+        // const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
+        // const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
+        // document.getElementById("notes").innerText = notes.filter((note) => note != '')
     })
+    const notes = [...new Set(findNote(sampleRate, sound))]
+    document.getElementById("notes").innerText = notes.filter((note) => note != '')
 };
 
 let ctx = null
@@ -77,5 +83,4 @@ document.getElementById("play").onclick = () => {
     playing = true
     document.getElementById("play").classList.add("playing")
     tick()
-    findNote(sampleRate, Array.from(sound));
 }

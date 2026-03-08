@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/x-icon" href="/resources/images/logo_icon.svg">
     <title>Note Seeker</title>
     <link rel="stylesheet" href="normalize.css">
     <link rel="stylesheet" href="style.css">
@@ -16,7 +17,7 @@
 <body>
     <header>
         <h1>
-            Note Seeker ♬
+            Note Seeker <img class="logo-icon" src="/resources/images/logo_icon.svg">
         </h1>
         <menu>
             <button>
@@ -45,9 +46,12 @@
                 <span class="timer" id="timer">0.000s</span>
             </div>
         </menu>
-        <div id="plot" class="plot">
-
+        <div class="notesContainer">
+            <p>Detected notes:</p>
+            <span id="notes"></span>
         </div>
+            <div id="plot" class="plot"></div>    
+        
         <script src="uPlot/dist/uPlot.iife.js"></script>
         <script src="/plot.js"></script>
     </main>
