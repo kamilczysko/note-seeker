@@ -19,6 +19,7 @@ document.getElementById("wavInput").onchange = async (e) => {
 
     sound = samples
     rangeDurationInSeconds = samples.length
+    rangeStartInSeconds = 0
     sampleRate = audioBuffer.sampleRate
     
     samples.forEach((v, i) => {
@@ -29,10 +30,10 @@ document.getElementById("wavInput").onchange = async (e) => {
     refreshPlot(data, (start, duration) => {
         rangeStartInSeconds = start
         rangeDurationInSeconds = duration
-        // const startSample = rangeStartInSeconds * sampleRate
-        // const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
-        // const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
-        // document.getElementById("notes").innerText = notes.filter((note) => note != '')
+        const startSample = rangeStartInSeconds * sampleRate
+        const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
+        const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
+        document.getElementById("notes").innerText = notes.filter((note) => note != '')
     })
     const notes = [...new Set(findNote(sampleRate, sound))]
     document.getElementById("notes").innerText = notes.filter((note) => note != '')
