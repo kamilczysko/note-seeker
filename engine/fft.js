@@ -145,13 +145,15 @@ function filterNotes(freqs, tolerance = 5) {
     return filtered;
 }
 
-const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]
 
-function freqToNoteName(freq) {
-    const A4 = 440;
-    const n = Math.round(12 * Math.log2(freq / A4));
-    const noteIndex = (n + 9) % 12;
-    return NOTE_NAMES[noteIndex];
+function freqToNote(freq){
+    const A4 = 440
+    const semitones = Math.round(12 * Math.log2(freq / A4))
+    const midi = 69 + semitones
+    const noteIndex = (midi % 12 + 12) % 12
+    const octave = Math.floor(midi / 12) - 1
+    return NOTE_NAMES[noteIndex] + octave
 }
 
 function findNote(samplingFreq, signal, numberOfNotes = 6) {
@@ -203,5 +205,5 @@ function findNote(samplingFreq, signal, numberOfNotes = 6) {
     }
 
     detectedNotesFreqs.sort((a, b) => a - b)
-    return filterNotes(detectedNotesFreqs).map((noteFreq) => freqToNoteName(noteFreq))
+    return filterNotes(detectedNotesFreqs).map((noteFreq) => freqToNote(noteFreq))
 }
