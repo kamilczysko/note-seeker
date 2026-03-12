@@ -49,15 +49,35 @@ function fft(samplingFreq, inputSignal) {
         return { x: [], y: [], complex: [], freqStep: 0 }
     }
 
+    // Normalizacja sygnału - znajdź maksymalną amplitudę
+    let maxAmp = 0
+    for (let i = 0; i < N; i++) {
+        const absVal = Math.abs(signal[i])
+        if (absVal > maxAmp) maxAmp = absVal
+    }
+
+    // Normalizuj tylko jeśli sygnał nie jest zerowy
+    if (maxAmp > 1e-10) {
+        for (let i = 0; i < N; i++) {
+            signal[i] = signal[i] / maxAmp
+        }
+    }
+
     const minPaddedLength = N * 4
     const closestBiggerPowOf2 = Math.ceil(Math.log2(Math.max(N, minPaddedLength)))
     const paddedN = Math.pow(2, closestBiggerPowOf2)
 
-    // Okno Hanna z kompensacją amplitudy
+    // Okno Blackman-Harris (lepsze dla analizy muzycznej niż Hann)
     const windowedSignal = new Float64Array(paddedN)
     let windowSum = 0
     for (let i = 0; i < N; i++) {
-        const w = 0.5 * (1 - Math.cos(2 * Math.PI * i / (N - 1)))
+        // Blackman-Harris 4-term window
+        const a0 = 0.35875
+        const a1 = 0.48829
+        const a2 = 0.14128
+        const a3 = 0.01168
+        const phase = 2 * Math.PI * i / (N - 1)
+        const w = a0 - a1 * Math.cos(phase) + a2 * Math.cos(2 * phase) - a3 * Math.cos(3 * phase)
         windowedSignal[i] = signal[i] * w
         windowSum += w
     }
@@ -150,13 +170,17 @@ function freqToBin(freq, freqStep) {
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
-function freqToNote(freq) {
+function freqToNote(freq, includeOctave = false) {
     const A4 = 440
     const semitones = Math.round(12 * Math.log2(freq / A4))
     const midi = 69 + semitones
     const noteIndex = (midi % 12 + 12) % 12
     const octave = Math.floor(midi / 12) - 1
-    return NOTE_NAMES[noteIndex] + octave
+
+    if (includeOctave) {
+        return NOTE_NAMES[noteIndex] + octave
+    }
+    return NOTE_NAMES[noteIndex]
 }
 
 function freqToSemitone(freq) {
@@ -188,7 +212,7 @@ function isHarmonicOf(freq, fundamentals) {
     return false
 }
 
-function findNote(samplingFreq, signal, numberOfNotes = 6) {
+function findNote(samplingFreq, signal, numberOfNotes = 8) {
     const spectrum = fft(samplingFreq, signal)
 
     if (spectrum.x.length === 0) return []
@@ -197,102 +221,134 @@ function findNote(samplingFreq, signal, numberOfNotes = 6) {
     const spectrumX = spectrum.x
     const spectrumY = spectrum.y
 
-    // HPS na pełnym spektrum — numHarmonics = 3 (mniej agresywne dla akordów)
-    const hpsSpectrum = hps(spectrumY, 3)
-
     // Zakres detekcji
     const LOW_FREQ = 50
-    const HIGH_FREQ = 5000
+    const HIGH_FREQ = 4200
     const lowBin = freqToBin(LOW_FREQ, freqStep)
-    const highBin = Math.min(freqToBin(HIGH_FREQ, freqStep), hpsSpectrum.length - 1)
+    const highBin = Math.min(freqToBin(HIGH_FREQ, freqStep), spectrumY.length - 1)
 
-    // Próg szumowy — na podstawie zakresu detekcji
-    let maxHps = 0
+    // Znajdź maksimum w oryginalnym spektrum
+    let maxAmp = 0
     for (let i = lowBin; i <= highBin; i++) {
-        if (hpsSpectrum[i] > maxHps) maxHps = hpsSpectrum[i]
-    }
-    const noiseThreshold = maxHps * 0.02
-
-    const detectedNotesFreqs = []
-    const workingHps = Float64Array.from(hpsSpectrum)
-
-    // Ile binów zerować wokół peaka — proporcjonalne do półtonu
-    // Półton to mnożnik 2^(1/12) ≈ 1.0595, więc zerujemy ±3% częstotliwości
-    function clearAroundFreq(arr, freq, ratio = 0.03) {
-        const lo = Math.max(0, freqToBin(freq * (1 - ratio), freqStep))
-        const hi = Math.min(arr.length - 1, freqToBin(freq * (1 + ratio), freqStep))
-        for (let i = lo; i <= hi; i++) {
-            arr[i] = 0
-        }
+        if (spectrumY[i] > maxAmp) maxAmp = spectrumY[i]
     }
 
-    for (let n = 0; n < numberOfNotes; n++) {
-        // Znajdź maksimum w HPS w zakresie detekcji
-        let maxIndex = lowBin
-        let maxVal = -Infinity
-        for (let i = lowBin; i <= highBin; i++) {
-            if (workingHps[i] > maxVal) {
-                maxVal = workingHps[i]
-                maxIndex = i
+    // Próg: 8% maksimum w oryginalnym spektrum
+    const noiseThreshold = maxAmp * 0.08
+
+    // Znajdź wszystkie lokalne maksima w oryginalnym spektrum
+    const peaks = []
+    for (let i = lowBin + 5; i <= highBin - 5; i++) {
+        // Sprawdź czy to lokalne maksimum (porównaj z 5 sąsiadami z każdej strony)
+        let isLocalMax = spectrumY[i] > noiseThreshold
+
+        for (let offset = 1; offset <= 5 && isLocalMax; offset++) {
+            if (spectrumY[i] <= spectrumY[i - offset] || spectrumY[i] <= spectrumY[i + offset]) {
+                isLocalMax = false
             }
         }
 
-        if (maxVal <= noiseThreshold) break
-
-        // Interpolacja paraboliczna
-        const interpolated = parabolicInterpolation(spectrumX, spectrumY, maxIndex)
-        let fundamentalFreq = interpolated.freq
-
-        // Sub-harmonic check — ale TYLKO jeśli sub-harmoniczna jest naprawdę silna
-        // i jeszcze nie została wykryta
-        for (let div = 2; div <= 3; div++) {
-            const candidateFreq = fundamentalFreq / div
-            if (candidateFreq < LOW_FREQ) continue
-
-            const candidateBin = freqToBin(candidateFreq, freqStep)
-            if (candidateBin < 0 || candidateBin >= spectrumY.length) continue
-
-            // Sub-harmoniczna musi mieć co najmniej 40% amplitudy peaka w oryginalnym spektrum
-            // ORAZ nie może być już wyzerowana w workingHps
-            if (spectrumY[candidateBin] > spectrumY[maxIndex] * 0.4 &&
-                workingHps[candidateBin] > noiseThreshold) {
-                const subInterp = parabolicInterpolation(spectrumX, spectrumY, candidateBin)
-                fundamentalFreq = subInterp.freq
-                maxIndex = candidateBin
-            }
-        }
-
-        if (fundamentalFreq < LOW_FREQ || fundamentalFreq > HIGH_FREQ) continue
-
-        // Sprawdź duplikaty (ta sama nuta)
-        let duplicate = false
-        for (const existing of detectedNotesFreqs) {
-            if (isSameNote(fundamentalFreq, existing)) {
-                duplicate = true
-                break
-            }
-        }
-
-        if (!duplicate) {
-            detectedNotesFreqs.push(fundamentalFreq)
-        }
-
-        // Wyzeruj fundamentalną i jej harmoniczne w workingHps
-        for (let h = 1; h <= 8; h++) {
-            clearAroundFreq(workingHps, fundamentalFreq * h)
+        if (isLocalMax) {
+            const interpolated = parabolicInterpolation(spectrumX, spectrumY, i)
+            peaks.push({
+                freq: interpolated.freq,
+                amp: interpolated.amp,
+                bin: i
+            })
         }
     }
 
-    // Filtruj harmoniczne — ale używając muzycznych relacji (semitony), nie surowych ratio
-    detectedNotesFreqs.sort((a, b) => a - b)
-    const finalFreqs = []
-    for (const freq of detectedNotesFreqs) {
-        if (!isHarmonicOf(freq, finalFreqs)) {
-            finalFreqs.push(freq)
+    // Sortuj według amplitudy (malejąco)
+    peaks.sort((a, b) => b.amp - a.amp)
+
+    // Funkcja sprawdzająca czy freq jest harmoniczną którejś z fundamentalnych
+    // WAŻNE: Harmoniczne to wielokrotności całkowite (2x, 3x, 4x...)
+    // NIE mylić z relacjami muzycznymi (kwinty, tercje itp.)
+    function isHarmonicOfAny(freq, fundamentals) {
+        for (const fund of fundamentals) {
+            // Sprawdź harmoniczne od 2 do 5
+            for (let h = 2; h <= 5; h++) {
+                const expectedFreq = fund * h
+                const ratio = freq / expectedFreq
+                // Sprawdź czy stosunek jest bliski 1.0 (±2%)
+                // To jest bardziej precyzyjne niż semitony dla harmonicznych
+                if (ratio > 0.98 && ratio < 1.02) {
+                    return true
+                }
+            }
         }
+        return false
     }
 
-    return finalFreqs.map((noteFreq) => freqToNote(noteFreq))
+    const detectedFreqs = []
+    const detectedNotes = new Set()
+
+    // Przetwarzaj peaki od najsilniejszego
+    for (const peak of peaks) {
+        if (detectedNotes.size >= numberOfNotes) break
+
+        const freq = peak.freq
+
+        // Pomiń jeśli to harmoniczna już wykrytej częstotliwości
+        if (detectedFreqs.length > 0 && isHarmonicOfAny(freq, detectedFreqs)) {
+            continue
+        }
+
+        const noteName = freqToNote(freq, false)
+
+        // Sprawdź czy już mamy tę nutę (bez względu na oktawę)
+        if (detectedNotes.has(noteName)) {
+            // Mamy już tę nutę - sprawdź czy nowa jest znacząco silniejsza
+            const existingIdx = detectedFreqs.findIndex(f =>
+                freqToNote(f, false) === noteName
+            )
+            if (existingIdx >= 0) {
+                const existingPeak = peaks.find(p => Math.abs(p.freq - detectedFreqs[existingIdx]) < 1)
+                // Zastąp tylko jeśli nowa jest co najmniej 30% silniejsza
+                if (existingPeak && peak.amp > existingPeak.amp * 1.3) {
+                    detectedFreqs[existingIdx] = freq
+                }
+            }
+            continue
+        }
+
+        // Dodaj nową nutę
+        detectedFreqs.push(freq)
+        detectedNotes.add(noteName)
+    }
+
+    // Dodatkowa filtracja - usuń nuty które są zbyt słabe w porównaniu do najsilniejszej
+    if (detectedFreqs.length > 0) {
+        // Znajdź najsilniejszy peak
+        let maxPeakAmp = 0
+        for (const freq of detectedFreqs) {
+            const peakData = peaks.find(p => Math.abs(p.freq - freq) < 1)
+            if (peakData && peakData.amp > maxPeakAmp) {
+                maxPeakAmp = peakData.amp
+            }
+        }
+
+        // Usuń nuty słabsze niż 15% najsilniejszej
+        const minAcceptableAmp = maxPeakAmp * 0.15
+        const filteredFreqs = []
+        const filteredNotes = new Set()
+
+        for (const freq of detectedFreqs) {
+            const peakData = peaks.find(p => Math.abs(p.freq - freq) < 1)
+            if (peakData && peakData.amp >= minAcceptableAmp) {
+                filteredFreqs.push(freq)
+                filteredNotes.add(freqToNote(freq, false))
+            }
+        }
+
+        // Sortuj według częstotliwości
+        filteredFreqs.sort((a, b) => a - b)
+
+        // Zwróć nazwy nut BEZ oktawy
+        return filteredFreqs.map((freq) => freqToNote(freq, false))
+    }
+
+    return []
 }
 
 if (typeof module !== 'undefined' && module.exports) {
