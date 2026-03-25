@@ -157,6 +157,7 @@ function formatChord(c) {
 
 function detectFinalChord(allIntervals) {
     const candidates = [];
+    let alteredChordCandidate = null;
 
     for (const noteData of allIntervals) {
         const intervals = Array.from(normalizeIntervals(noteData.intervals));
@@ -179,36 +180,62 @@ function detectFinalChord(allIntervals) {
             }
         }
 
-        // If no perfect match, try altered chord detection
-        if (!isPerfectMatch && (templateName || !templateName)) {
+        // If perfect match, add to candidates with high priority
+        if (isPerfectMatch && templateName) {
+            candidates.push({
+                root,
+                base,
+                templateName,
+                intervals,
+                score: scoreChord(intervals, base, []),
+                isPerfect: true
+            });
+        } else if (!isPerfectMatch && templateName) {
+            // If not a perfect match but has a template, add it as a fallback
+            candidates.push({
+                root,
+                base,
+                templateName,
+                intervals,
+                score: scoreChord(intervals, base, []),
+                isPerfect: false
+            });
+        } else if (!isPerfectMatch && !templateName) {
+            // If no template match, try altered chord detection
             const alteredChord = detectAlteredChord(intervals, base, root);
             if (alteredChord) {
-                return alteredChord;
+                // Save as fallback but don't return yet
+                alteredChordCandidate = alteredChord;
             }
         }
-
-        if (!templateName) continue;
-
-        candidates.push({
-            root,
-            base,
-            templateName,
-            intervals,
-            score: scoreChord(intervals, base, [])
-        });
     }
 
-    if (candidates.length === 0) return null;
+    // If we found perfect or template matches, use them
+    if (candidates.length > 0) {
+        // Sort by isPerfect first (true = higher priority), then by score
+        candidates.sort((a, b) => {
+            if (a.isPerfect !== b.isPerfect) {
+                return b.isPerfect - a.isPerfect;
+            }
+            return b.score - a.score;
+        });
+        
+        const best = candidates[0];
 
-    candidates.sort((a, b) => b.score - a.score);
-    const best = candidates[0];
+        let name = best.root;
+        if (best.base === "minor") name += "m";
+        if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
+        if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("maj")) name += best.templateName.replace("m",""); 
+        else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
+        return name;
+    }
 
-    let name = best.root;
-    if (best.base === "minor") name += "m";
-    if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
-    if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("maj")) name += best.templateName.replace("m",""); 
-    else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
-    return name;
+    // If no perfect matches, use the altered chord if we found one
+    if (alteredChordCandidate) {
+        return alteredChordCandidate;
+    }
+
+    return null;
 }
 
 function detectAlteredChord(intervals, base, root) {
