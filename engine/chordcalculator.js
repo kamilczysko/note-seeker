@@ -1,105 +1,46 @@
-
-const CHORDS = {
-    minor: [0, 3, 7],
-    major: [0, 4, 7],
-}
-
-const ADDITONALS = {
-  "check": 4,
-  "type": "has",
-  "then": {
-    "check": 11,
-    "type": "has",
-    "then": { "result": "maj7" },
-    "else": {
-      "check": 10,
-      "type": "has",
-      "then": {
-        "check": 2,
-        "type": "has",
-        "then": {
-          "check": 5,
-          "type": "has",
-          "then": {
-            "check": 9,
-            "type": "has",
-            "then": { "result": "13" },
-            "else": { "result": "11" }
-          },
-          "else": { "result": "9" }
-        },
-        "else": { "result": "7" }
-      },
-      "else": {
-        "check": 9,
-        "type": "has",
-        "then": { "result": "6" },
-        "else": {
-          "check": 2,
-          "type": "has",
-          "then": { "result": "add9" },
-          "else": { "result": "major" }
-        }
-      }
-    }
-  },
-  "else": {
-    "check": 3,
-    "type": "has",
-    "then": {
-      "check": 11,
-      "type": "has",
-      "then": { "result": "m(maj7)" },
-      "else": {
-        "check": 10,
-        "type": "has",
-        "then": {
-          "check": 2,
-          "type": "has",
-          "then": {
-            "check": 5,
-            "type": "has",
-            "then": {
-              "check": 9,
-              "type": "has",
-              "then": { "result": "m13" },
-              "else": { "result": "m11" }
-            },
-            "else": { "result": "m9" }
-          },
-          "else": { "result": "m7" }
-        },
-        "else": {
-          "check": 9,
-          "type": "has",
-          "then": { "result": "m6" },
-          "else": {
-            "check": 2,
-            "type": "has",
-            "then": { "result": "m(add9)" },
-            "else": { "result": "minor" }
-          }
-        }
-      }
+const CHORD_TEMPLATES = {
+    major: {
+        "maj": [0,4,7],
+        "maj7": [0,4,7,11],
+        "maj9": [0,4,7,11,2],
+        "maj13": [0,4,7,11,2,9]
     },
-    "else": {
-      "check": 2,
-      "type": "has",
-      "then": { "result": "sus2" },
-      "else": {
-        "check": 5,
-        "type": "has",
-        "then": { "result": "sus4" },
-        "else": { "result": "unknown" }
-      }
+    minor: {
+        "m": [0,3,7],
+        "m7": [0,3,7,10],
+        "m9": [0,3,7,10,2],
+        "m11": [0,3,7,10,2,5],
+        "m13": [0,3,7,10,2,5,9]
+    },
+    dominant: {
+        "7": [0,4,7,10],
+        "9": [0,4,7,10,2],
+        "11": [0,4,7,10,2,5],
+        "13": [0,4,7,10,2,5,9]
+    },
+    sus: {
+        "sus2": [0,2,7],
+        "sus4": [0,5,7]
     }
-  }
+};
+
+function matchChordTemplate(intervals, base) {
+    const templates = CHORD_TEMPLATES[base];
+    let bestMatch = null;
+    let maxHits = -1;
+    for (let [name, pattern] of Object.entries(templates)) {
+        const hits = pattern.filter(i => Array.from(intervals).includes(i)).length;
+        if (hits > maxHits) {
+            maxHits = hits;
+            bestMatch = name;
+        }
+    }
+
+    return bestMatch;
 }
 
 function calculateIntervals(notes) {
-    console.log(notes)
     let uniqeNotes = Array.from(new Set(notes)).map((note) => ({note :note, number: NOTE_NAMES.indexOf(note)}))
-    console.log(uniqeNotes)
     const notesIntervals = []
     for(let note of uniqeNotes) {
         const intervals = []
@@ -112,123 +53,141 @@ function calculateIntervals(notes) {
         }
         notesIntervals.push({note: note, intervals: intervals.sort((a, b) => a - b)})
     }
-    console.log(notesIntervals)
-    findChord(notesIntervals)
+    const resultChord = detectFinalChord(notesIntervals)
     return notesIntervals
 }
 
-function matchTriad(pattern, intervals) {
-    let hits = 0;
+const has = (intervals, i) => intervals.includes(i);
 
-    for (let p of pattern) {
-        if (intervals.includes(p)) hits++;
-    }
-
-    return hits / pattern.length;
+function normalizeIntervals(intervals) {
+    return Array.from(new Set(intervals)).sort((a,b)=>a-b);
 }
 
-function traverseTree(node, intervals) {
-    if (node.result) return node.result;
+function detectBase(intervals) {
+    const hasMinor3 = has(intervals, 3);
+    const hasMajor3 = has(intervals, 4);
 
-    const hasInterval = intervals.includes(node.check);
+    if (hasMajor3) return "major";
+    if (hasMinor3) return "minor";
 
-    if (hasInterval) {
-        return traverseTree(node.then, intervals);
-    } else {
-        return traverseTree(node.else, intervals);
-    }
+    // jeśli tercji brak, ale jest 2 lub 5 → to sus
+    if (has(intervals, 2) || has(intervals, 5)) return "sus";
+
+    return null; // np. unknown
 }
 
-function getAllowedIntervals(baseType, additionals) {
-    const base = baseType === "major"
-        ? [0,4,7]
-        : [0,3,7];
+function detectExtensions(intervals, base) {
+    const res = [];
 
-    const extras = [];
+    if (has(intervals, 11)) res.push("maj7");
+    else if (has(intervals, 10)) res.push("7");
 
-    if (additionals.includes("7")) extras.push(10);
-    if (additionals.includes("maj7")) extras.push(11);
-    if (additionals.includes("9")) extras.push(2);
-    if (additionals.includes("11")) extras.push(5);
-    if (additionals.includes("13")) extras.push(9);
+    if (has(intervals, 2)) res.push("9");
+    if (has(intervals, 5)) res.push("11");
+    if (has(intervals, 9)) res.push("13");
 
-    return [...base, ...extras];
+    return res;
 }
 
-function score(intervals, baseType, additionals) {
+function detectAlterations(intervals) {
+    const res = [];
+
+    if (has(intervals, 1)) res.push("b9");
+    if (has(intervals, 3)) res.push("#9"); // tylko w dominantach realnie
+    if (has(intervals, 6)) res.push("b5");
+    if (has(intervals, 8)) res.push("#5");
+
+    return res;
+}
+
+function scoreChord(intervals, base, extensions) {
     let score = 0;
 
-    if (intervals.includes(3) || intervals.includes(4)) score += 3;
+    if (has(intervals, 3) || has(intervals, 4)) score += 5;
 
-    if (intervals.includes(10) || intervals.includes(11)) score += 3;
+    if (has(intervals, 10) || has(intervals, 11)) score += 4;
 
-    if (intervals.includes(2)) score += 2; // 9
-    if (intervals.includes(5)) score += 2; // 11
-    if (intervals.includes(9)) score += 1; // 13
+    if (has(intervals, 2)) score += 3;
+    if (has(intervals, 5)) score += 3;
+    if (has(intervals, 9)) score += 2;
 
-    const allowed = getAllowedIntervals(baseType, additionals);
+    if (has(intervals, 0)) score += 3;
+
+    const allowed = getAllowed(intervals, base, extensions);
     for (let i of intervals) {
         if (!allowed.includes(i)) {
-            score -= 1.5;
+            score -= 2;
         }
     }
-
-    if (additionals.includes("13")) score += 3;
-    else if (additionals.includes("11")) score += 2;
-    else if (additionals.includes("9")) score += 1;
 
     return score;
 }
 
-function findChord(allIntervals) {
+function getAllowed(intervals, base, extensions) {
+    let allowed = [0];
+
+    if (base === "major") allowed.push(4,7);
+    if (base === "minor") allowed.push(3,7);
+
+    if (extensions.includes("7")) allowed.push(10);
+    if (extensions.includes("maj7")) allowed.push(11);
+    if (extensions.includes("9")) allowed.push(2);
+    if (extensions.includes("11")) allowed.push(5);
+    if (extensions.includes("13")) allowed.push(9);
+
+    return allowed;
+}
+
+function formatChord(c) {
+    let name = c.root;
+
+    if (c.base === "minor") name += "m";
+
+    if (c.extensions.includes("maj7")) name += "maj7";
+    else if (c.extensions.includes("7")) name += "7";
+
+    if (c.extensions.includes("9")) name += "9";
+    if (c.extensions.includes("11")) name += "11";
+    if (c.extensions.includes("13")) name += "13";
+
+    if (c.alterations.length) {
+        name += "(" + c.alterations.join(",") + ")";
+    }
+
+    return name;
+}
+
+function detectFinalChord(allIntervals) {
     const candidates = [];
 
     for (const noteData of allIntervals) {
-        const intervals = noteData.intervals;
+        const intervals = Array.from(normalizeIntervals(noteData.intervals));
         const root = noteData.note.note;
 
-        // 1. typ bazowy (major/minor)
-        let baseType = null;
+        const base = detectBase(intervals);
+        if (!base) continue;
 
-        for (const [type, pattern] of Object.entries(CHORDS)) {
-            const ratio = matchTriad(pattern, intervals);
+        const templateName = matchChordTemplate(intervals, base);
 
-            if (ratio >= 0.66) {
-                baseType = type;
-            }
-            // if (pattern.every(i => intervals.includes(i))) {
-            //     baseType = type;
-            //     break;
-            // }
-        }
-
-        if (!baseType) continue;
-
-        // 2. rozszerzenia (Twoje drzewo)
-        const additionals = traverseTree(ADDITONALS, intervals);
-
-        // 3. score
-        const s = score(intervals, baseType, additionals);
+        if (!templateName) continue;
 
         candidates.push({
             root,
-            baseType,
-            additionals,
-            score: s,
-            intervals
+            base,
+            templateName,
+            intervals,
+            score: scoreChord(intervals, base, [])
         });
     }
 
     if (candidates.length === 0) return null;
 
-    // 4. wybierz najlepszy
-    candidates.sort((a, b) => b.score - a.score);
-
-    console.log("CANDIDATES:", candidates);
-
+    candidates.sort((a,b)=>b.score-a.score);
     const best = candidates[0];
 
-    console.log("BEST:", best.root, best.baseType, best.additionals);
-
-    return best;
+    let name = best.root;
+    if (best.base === "minor") name += "m";
+    if (best.templateName.includes("7") && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
+    else if (best.templateName !== "m") name += best.templateName.replace("m",""); 
+    return name;
 }
