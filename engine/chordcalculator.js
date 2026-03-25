@@ -54,7 +54,8 @@ function calculateIntervals(notes) {
         notesIntervals.push({note: note, intervals: intervals.sort((a, b) => a - b)})
     }
     const resultChord = detectFinalChord(notesIntervals)
-    return notesIntervals
+    document.getElementById("resultChord").innerText = resultChord
+    return resultChord
 }
 
 const has = (intervals, i) => intervals.includes(i);
@@ -70,7 +71,6 @@ function detectBase(intervals) {
     if (hasMajor3) return "major";
     if (hasMinor3) return "minor";
 
-    // jeśli tercji brak, ale jest 2 lub 5 → to sus
     if (has(intervals, 2) || has(intervals, 5)) return "sus";
 
     return null; // np. unknown
@@ -93,7 +93,7 @@ function detectAlterations(intervals) {
     const res = [];
 
     if (has(intervals, 1)) res.push("b9");
-    if (has(intervals, 3)) res.push("#9"); // tylko w dominantach realnie
+    if (has(intervals, 3)) res.push("#9");
     if (has(intervals, 6)) res.push("b5");
     if (has(intervals, 8)) res.push("#5");
 
@@ -188,6 +188,6 @@ function detectFinalChord(allIntervals) {
     let name = best.root;
     if (best.base === "minor") name += "m";
     if (best.templateName.includes("7") && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
-    else if (best.templateName !== "m") name += best.templateName.replace("m",""); 
+    else if (best.templateName !== "m") name += best.templateName//.replace("m","m"); 
     return name;
 }
