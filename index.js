@@ -33,9 +33,11 @@ document.getElementById("wavInput").onchange = async (e) => {
         const startSample = rangeStartInSeconds * sampleRate
         const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
         const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
+        calculateIntervals(notes)
         document.getElementById("notes").innerText = notes.filter((note) => note != '')
     })
     const notes = [...new Set(findNote(sampleRate, sound))]
+    calculateIntervals(notes)
     document.getElementById("notes").innerText = notes.filter((note) => note != '')
 };
 
