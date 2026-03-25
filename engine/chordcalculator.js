@@ -185,7 +185,8 @@ function detectFinalChord(allIntervals) {
 
     let name = best.root;
     if (best.base === "minor") name += "m";
-    if (best.templateName.includes("7") && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
+    if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
+    if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("maj")) name += best.templateName.replace("m",""); 
     else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
     return name;
 }
