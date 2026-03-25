@@ -53,9 +53,7 @@ function calculateIntervals(notes) {
         }
         notesIntervals.push({ note: note, intervals: intervals.sort((a, b) => a - b) })
     }
-    const resultChord = detectFinalChord(notesIntervals)
-    document.getElementById("resultChord").innerText = resultChord
-    return resultChord
+    return detectFinalChord(notesIntervals)
 }
 
 const has = (intervals, i) => intervals.includes(i);
@@ -188,6 +186,6 @@ function detectFinalChord(allIntervals) {
     let name = best.root;
     if (best.base === "minor") name += "m";
     if (best.templateName.includes("7") && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
-    else if (best.templateName !== "m") name += best.templateName.replace("m",""); 
+    else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
     return name;
 }

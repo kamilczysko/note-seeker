@@ -115,7 +115,6 @@ function refreshPlot(data, onRangeChange) {
     function zoom(newLft, newWid) {
         minMax.min = uRanger.posToVal(newLft, 'x');
         minMax.max = uRanger.posToVal(newLft + newWid, 'x');
-        mainPlot.setScale('x', minMax);
     }
 
     function bindMove(e, onMove) {
@@ -209,48 +208,6 @@ function refreshPlot(data, onRangeChange) {
     };
 
     uRanger = new uPlot(rangerOpts, data, document.getElementById("plot"));
-
-    const zoomedOpts = {
-        width: PLOT_WIDTH,
-        height: 125,
-        cursor: {
-            drag: {
-                x: true,
-                y: false
-            },
-        },
-        select: {
-            over: false,
-        },
-        scales: {
-            x: {
-                time: false,
-                min: initXmin,
-                max: data[0][data[0].length - 1],
-            },
-        },
-        series: [
-            {
-                label: "time[s]",
-            },
-            {
-                label: "amplitude",
-                stroke: color,
-            }
-        ],
-        // plugins: [playheadPlugin(() => playhead)],
-        hooks: {
-            setScale: [
-                uZoomed => {
-                    let left = Math.round(uRanger.valToPos(uZoomed.scales.x.min, 'x'));
-                    let right = Math.round(uRanger.valToPos(uZoomed.scales.x.max, 'x'));
-                    select(left, right - left);
-                }
-            ]
-        }
-    };
-
-    mainPlot = new uPlot(zoomedOpts, data, document.getElementById("plot"));
 }
 
 refreshPlot([[0], [0]], null)

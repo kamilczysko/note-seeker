@@ -33,11 +33,13 @@ document.getElementById("wavInput").onchange = async (e) => {
         const startSample = rangeStartInSeconds * sampleRate
         const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
         const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
-        calculateIntervals(notes)
+        const chord = calculateIntervals(notes)
+        document.getElementById("resultChord").innerText = chord
         document.getElementById("notes").innerText = notes.filter((note) => note != '')
     })
     const notes = [...new Set(findNote(sampleRate, sound))]
-    calculateIntervals(notes)
+    const chord = calculateIntervals(notes)
+    document.getElementById("resultChord").innerText = chord
     document.getElementById("notes").innerText = notes.filter((note) => note != '')
 };
 
@@ -87,3 +89,10 @@ document.getElementById("play").onclick = () => {
     document.getElementById("play").classList.add("playing")
     tick()
 }
+
+document.getElementById("chordManualInput").oninput = () => {
+    const notes = document.getElementById("chordManualInput").value;
+    const chord = calculateIntervals(notes.split(",").map(note => note.trim().toUpperCase()).filter(note => note.length > 0));
+    console.log(chord);
+    document.getElementById("resultChordFromManual").innerText = chord;
+};

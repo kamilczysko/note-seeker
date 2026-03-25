@@ -21,14 +21,6 @@
         <h1>
             Note Seeker <img class="logo-icon" src="resources/images/logo_icon.svg">
         </h1>
-        <menu>
-            <button>
-                Chords
-            </button>
-            <button>
-                Chord analyse
-            </button>
-        </menu>
     </header>
     <main id="main">
         <menu>
@@ -56,11 +48,23 @@
             <p>Result chord:</p>
             <span id="resultChord"></span>
         </div>
-            <div id="plot" class="plot"></div>    
-        
+        <div id="plot" class="plot"></div>
+
         <script src="uPlot/dist/uPlot.iife.js"></script>
         <script src="plot.js"></script>
     </main>
+
+    <main id="main">
+        <div class="inputNotes">
+            <p>Write down notes:</p>
+            <input type="text" name="" id="chordManualInput" placeholder="C, E, G, Bb">
+        </div>
+         <div class="notesContainer">
+            <p>Result chord:</p>
+            <span id="resultChordFromManual"></span>
+        </div>
+    </main>
+
     <footer>
 
     </footer>

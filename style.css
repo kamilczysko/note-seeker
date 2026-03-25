@@ -126,3 +126,21 @@ main menu {
     justify-content: center;
     gap: 2rem;
 }
+
+.inputNotes {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+}
+
+.inputNotes input {
+    text-align: center;
+    border: none;
+    background-color: var(--controls);
+    color: var(--text);
+    border-radius: 5px;
+    border: none;
+    outline: none;
+}
