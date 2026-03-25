@@ -40,18 +40,18 @@ function matchChordTemplate(intervals, base) {
 }
 
 function calculateIntervals(notes) {
-    let uniqeNotes = Array.from(new Set(notes)).map((note) => ({note :note, number: NOTE_NAMES.indexOf(note)}))
+    let uniqeNotes = Array.from(new Set(notes)).map((note) => ({ note: note, number: NOTE_NAMES.indexOf(note) }))
     const notesIntervals = []
-    for(let note of uniqeNotes) {
+    for (let note of uniqeNotes) {
         const intervals = []
-        for(let n of uniqeNotes) {
-            let diff = n.number - note.number 
-            if(diff < 0) {
+        for (let n of uniqeNotes) {
+            let diff = n.number - note.number
+            if (diff < 0) {
                 diff += 12
             }
             intervals.push(diff)
         }
-        notesIntervals.push({note: note, intervals: intervals.sort((a, b) => a - b)})
+        notesIntervals.push({ note: note, intervals: intervals.sort((a, b) => a - b) })
     }
     const resultChord = detectFinalChord(notesIntervals)
     document.getElementById("resultChord").innerText = resultChord
@@ -61,7 +61,7 @@ function calculateIntervals(notes) {
 const has = (intervals, i) => intervals.includes(i);
 
 function normalizeIntervals(intervals) {
-    return Array.from(new Set(intervals)).sort((a,b)=>a-b);
+    return Array.from(new Set(intervals)).sort((a, b) => a - b);
 }
 
 function detectBase(intervals) {
@@ -126,8 +126,8 @@ function scoreChord(intervals, base, extensions) {
 function getAllowed(intervals, base, extensions) {
     let allowed = [0];
 
-    if (base === "major") allowed.push(4,7);
-    if (base === "minor") allowed.push(3,7);
+    if (base === "major") allowed.push(4, 7);
+    if (base === "minor") allowed.push(3, 7);
 
     if (extensions.includes("7")) allowed.push(10);
     if (extensions.includes("maj7")) allowed.push(11);
@@ -182,12 +182,12 @@ function detectFinalChord(allIntervals) {
 
     if (candidates.length === 0) return null;
 
-    candidates.sort((a,b)=>b.score-a.score);
+    candidates.sort((a, b) => b.score - a.score);
     const best = candidates[0];
 
     let name = best.root;
     if (best.base === "minor") name += "m";
     if (best.templateName.includes("7") && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
-    else if (best.templateName !== "m") name += best.templateName//.replace("m","m"); 
+    else if (best.templateName !== "m") name += best.templateName.replace("m",""); 
     return name;
 }
