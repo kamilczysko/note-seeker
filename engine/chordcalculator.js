@@ -166,6 +166,26 @@ function detectFinalChord(allIntervals) {
         if (!base) continue;
 
         const templateName = matchChordTemplate(intervals, base);
+        
+        // Check if template is a perfect match (all template notes are in intervals)
+        let isPerfectMatch = false;
+        if (templateName) {
+            const templates = CHORD_TEMPLATES[base];
+            const pattern = templates[templateName];
+            if (pattern) {
+                // Perfect match if all pattern notes are present and no extra notes
+                isPerfectMatch = pattern.every(i => intervals.includes(i)) && 
+                                 pattern.length === intervals.length;
+            }
+        }
+
+        // If no perfect match, try altered chord detection
+        if (!isPerfectMatch && (templateName || !templateName)) {
+            const alteredChord = detectAlteredChord(intervals, base, root);
+            if (alteredChord) {
+                return alteredChord;
+            }
+        }
 
         if (!templateName) continue;
 
@@ -191,25 +211,129 @@ function detectFinalChord(allIntervals) {
     return name;
 }
 
+function detectAlteredChord(intervals, base, root) {
+    // Get all available templates for this base
+    const templates = CHORD_TEMPLATES[base];
+    let bestTemplateMatch = null;
+    let bestMatchCount = 0;
+    let bestTemplateName = null;
+    let unaccountedIntervals = [];
+
+    // Try to find the best matching template and identify alterations
+    for (let [name, pattern] of Object.entries(templates)) {
+        const matches = pattern.filter(i => intervals.includes(i));
+        const unmatched = intervals.filter(i => !pattern.includes(i));
+        
+        if (matches.length > bestMatchCount) {
+            bestMatchCount = matches.length;
+            bestTemplateMatch = pattern;
+            bestTemplateName = name;
+            unaccountedIntervals = unmatched;
+        }
+    }
+
+    if (bestMatchCount < 3) return null; // Need at least root, 3rd, 5th
+
+    // Check if unaccounted intervals are alterations of expected notes
+    const alterations = [];
+    
+    for (const unmatched of unaccountedIntervals) {
+        // Map unmatched intervals to alterations
+        if (unmatched === 6) {
+            // 6 is #11 (5 + 1) or b5 (7 - 1)
+            if (!intervals.includes(5)) alterations.push("#11");
+            else alterations.push("#5");
+        }
+        else if (unmatched === 8) {
+            // 8 is #5 (7 + 1) or b6
+            if (!intervals.includes(7)) alterations.push("#5");
+            else alterations.push("b6");
+        }
+        else if (unmatched === 1) alterations.push("b9");
+        else if (unmatched === 3 && !intervals.includes(4)) alterations.push("b3");
+    }
+
+    // Format the chord name with alterations  
+    let name = root;
+    
+    if (base === "minor") {
+        name += "m";
+    }
+    
+    if (bestTemplateName) {
+        // Add the base chord extension
+        if (bestTemplateName === "maj7") {
+            name += "maj7";
+        } else if (bestTemplateName === "m7") {
+            name += "m7";
+        } else if (bestTemplateName === "m9") {
+            name += "m9";
+        } else if (bestTemplateName === "m11") {
+            name += "m11";
+        } else if (bestTemplateName === "m13") {
+            name += "m13";
+        } else if (bestTemplateName === "7") {
+            name += "7";
+        } else if (bestTemplateName === "9") {
+            name += "9";
+        } else if (bestTemplateName === "11") {
+            name += "11";
+        } else if (bestTemplateName === "13") {
+            name += "13";
+        } else if (bestTemplateName === "maj9") {
+            name += "maj9";
+        } else if (bestTemplateName === "maj13") {
+            name += "maj13";
+        } else if (bestTemplateName !== "maj" && base !== "minor") {
+            // For anything else in major
+            if (!name.includes("m")) {
+                name += bestTemplateName;
+            }
+        }
+    }
+    
+    // Add alterations
+    if (alterations.length > 0) {
+        for (const alt of alterations) {
+            name += alt;
+        }
+    }
+
+    return name.length > root.length ? name : null; // Return null if no alterations were added
+}
+
 function getNotesFromChord(chordName) {
     if (!chordName || chordName.trim().length === 0) return [];
     
     chordName = chordName.trim().toUpperCase();
     
+    // Map flats to sharps
+    const flatToSharp = {
+        'CB': 'B',
+        'DB': 'C#',
+        'EB': 'D#',
+        'FB': 'E',
+        'GB': 'F#',
+        'AB': 'G#',
+        'BB': 'A#'
+    };
+    
     // Find the root note
     let rootNote = null;
     let chordType = "";
     
-    // Check for 2-character notes (e.g., C#, D#, F#, G#, A#)
-    if (chordName.length > 1 && chordName[1] === '#') {
-        rootNote = chordName.substring(0, 2);
-        chordType = chordName.substring(2);
-    } else if (chordName.length > 1 && chordName[1] === 'B') {
+    // Check for 2-character notes (e.g., C#, Bb, Db, etc.)
+    if (chordName.length > 1 && (chordName[1] === '#' || chordName[1] === 'B')) {
         rootNote = chordName.substring(0, 2);
         chordType = chordName.substring(2);
     } else {
         rootNote = chordName[0];
         chordType = chordName.substring(1);
+    }
+    
+    // Convert flats to sharps
+    if (flatToSharp[rootNote]) {
+        rootNote = flatToSharp[rootNote];
     }
     
     // Validate root note
@@ -219,11 +343,24 @@ function getNotesFromChord(chordName) {
     
     const rootIndex = NOTE_NAMES.indexOf(rootNote);
     
+    // Parse alterations/adds from the chord type
+    let alterations = [];
+    const addMatch = chordType.match(/ADD(\d+)/);
+    if (addMatch) {
+        // Handle add chords (e.g., Cadd9, Cadd11)
+    }
+    
+    // Extract alterations like b5, #5, b9, #9, b11, #11, b13, #13
+    const altMatches = chordType.match(/[B#]\d+/g);
+    if (altMatches) {
+        altMatches.forEach(alt => {
+            alterations.push(alt);
+            chordType = chordType.replace(alt, "");
+        });
+    }
+    
     // Determine intervals based on chord type
     let intervals = [];
-    
-    // Remove "MAJ" from chordType for easier matching
-    const normalizedType = chordType.replace(/MAJ/g, "");
     
     // Major triads
     if (chordType === "" || chordType === "MAJ") {
@@ -285,14 +422,61 @@ function getNotesFromChord(chordName) {
     else if (chordType === "SUS4") {
         intervals = [0, 5, 7];
     }
+    // Add chords
+    else if (chordType.includes("ADD9")) {
+        intervals = [0, 4, 7, 2];
+    }
+    else if (chordType.includes("ADD11")) {
+        intervals = [0, 4, 7, 5];
+    }
+    else if (chordType.includes("ADD13")) {
+        intervals = [0, 4, 7, 9];
+    }
+    else if (chordType.includes("MADD9")) {
+        intervals = [0, 3, 7, 2];
+    }
+    else if (chordType.includes("MADD11")) {
+        intervals = [0, 3, 7, 5];
+    }
+    else if (chordType.includes("MADD13")) {
+        intervals = [0, 3, 7, 9];
+    }
     else {
         // Default to major if chord type not recognized
         intervals = [0, 4, 7];
     }
     
+    // Apply alterations
+    if (alterations.length > 0) {
+        alterations.forEach(alt => {
+            const symbol = alt[0]; // 'B' or '#'
+            const degree = parseInt(alt.substring(1)); // Get the full number (5, 9, 11, 13)
+            
+            // Map degree to base interval
+            let baseInterval = 0;
+            if (degree === 5) baseInterval = 7;
+            else if (degree === 9) baseInterval = 2;
+            else if (degree === 11) baseInterval = 5;
+            else if (degree === 13) baseInterval = 9;
+            
+            // Find and remove the original interval
+            const index = intervals.indexOf(baseInterval);
+            if (index !== -1) {
+                intervals.splice(index, 1);
+            }
+            
+            // Add the altered interval
+            if (symbol === 'B') baseInterval -= 1;
+            else if (symbol === '#') baseInterval += 1;
+            
+            intervals.push(baseInterval);
+        });
+    }
+    
     // Convert intervals to actual notes
     const notes = intervals.map(interval => {
-        const noteIndex = (rootIndex + interval) % 12;
+        let noteIndex = (rootIndex + interval) % 12;
+        if (noteIndex < 0) noteIndex += 12;
         return NOTE_NAMES[noteIndex];
     });
     
