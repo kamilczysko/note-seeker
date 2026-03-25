@@ -117,6 +117,16 @@ function calculateIntervals(notes) {
     return notesIntervals
 }
 
+function matchTriad(pattern, intervals) {
+    let hits = 0;
+
+    for (let p of pattern) {
+        if (intervals.includes(p)) hits++;
+    }
+
+    return hits / pattern.length;
+}
+
 function traverseTree(node, intervals) {
     if (node.result) return node.result;
 
@@ -181,10 +191,15 @@ function findChord(allIntervals) {
         let baseType = null;
 
         for (const [type, pattern] of Object.entries(CHORDS)) {
-            if (pattern.every(i => intervals.includes(i))) {
+            const ratio = matchTriad(pattern, intervals);
+
+            if (ratio >= 0.66) {
                 baseType = type;
-                break;
             }
+            // if (pattern.every(i => intervals.includes(i))) {
+            //     baseType = type;
+            //     break;
+            // }
         }
 
         if (!baseType) continue;
