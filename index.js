@@ -93,6 +93,11 @@ document.getElementById("play").onclick = () => {
 document.getElementById("chordManualInput").oninput = () => {
     const notes = document.getElementById("chordManualInput").value;
     const chord = calculateIntervals(notes.split(",").map(note => note.trim().toUpperCase()).filter(note => note.length > 0));
-    console.log(chord);
     document.getElementById("resultChordFromManual").innerText = chord;
+};
+
+document.getElementById("chordNameInput").oninput = () => {
+    const chordName = document.getElementById("chordNameInput").value;
+    const notes = getNotesFromChord(chordName);
+    document.getElementById("notesFromChord").innerText = notes.join(", ");
 };

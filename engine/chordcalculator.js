@@ -190,3 +190,111 @@ function detectFinalChord(allIntervals) {
     else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
     return name;
 }
+
+function getNotesFromChord(chordName) {
+    if (!chordName || chordName.trim().length === 0) return [];
+    
+    chordName = chordName.trim().toUpperCase();
+    
+    // Find the root note
+    let rootNote = null;
+    let chordType = "";
+    
+    // Check for 2-character notes (e.g., C#, D#, F#, G#, A#)
+    if (chordName.length > 1 && chordName[1] === '#') {
+        rootNote = chordName.substring(0, 2);
+        chordType = chordName.substring(2);
+    } else if (chordName.length > 1 && chordName[1] === 'B') {
+        rootNote = chordName.substring(0, 2);
+        chordType = chordName.substring(2);
+    } else {
+        rootNote = chordName[0];
+        chordType = chordName.substring(1);
+    }
+    
+    // Validate root note
+    if (!NOTE_NAMES.includes(rootNote)) {
+        return [];
+    }
+    
+    const rootIndex = NOTE_NAMES.indexOf(rootNote);
+    
+    // Determine intervals based on chord type
+    let intervals = [];
+    
+    // Remove "MAJ" from chordType for easier matching
+    const normalizedType = chordType.replace(/MAJ/g, "");
+    
+    // Major triads
+    if (chordType === "" || chordType === "MAJ") {
+        intervals = [0, 4, 7];
+    }
+    // Major 7
+    else if (chordType === "MAJ7") {
+        intervals = [0, 4, 7, 11];
+    }
+    // Major 9
+    else if (chordType === "MAJ9") {
+        intervals = [0, 4, 7, 11, 2];
+    }
+    // Major 13
+    else if (chordType === "MAJ13") {
+        intervals = [0, 4, 7, 11, 2, 9];
+    }
+    // Minor
+    else if (chordType === "M" || chordType === "MIN") {
+        intervals = [0, 3, 7];
+    }
+    // Minor 7
+    else if (chordType === "M7" || chordType === "MIN7") {
+        intervals = [0, 3, 7, 10];
+    }
+    // Minor 9
+    else if (chordType === "M9" || chordType === "MIN9") {
+        intervals = [0, 3, 7, 10, 2];
+    }
+    // Minor 11
+    else if (chordType === "M11" || chordType === "MIN11") {
+        intervals = [0, 3, 7, 10, 2, 5];
+    }
+    // Minor 13
+    else if (chordType === "M13" || chordType === "MIN13") {
+        intervals = [0, 3, 7, 10, 2, 5, 9];
+    }
+    // Dominant 7
+    else if (chordType === "7") {
+        intervals = [0, 4, 7, 10];
+    }
+    // Dominant 9
+    else if (chordType === "9") {
+        intervals = [0, 4, 7, 10, 2];
+    }
+    // Dominant 11
+    else if (chordType === "11") {
+        intervals = [0, 4, 7, 10, 2, 5];
+    }
+    // Dominant 13
+    else if (chordType === "13") {
+        intervals = [0, 4, 7, 10, 2, 5, 9];
+    }
+    // Suspended 2
+    else if (chordType === "SUS2") {
+        intervals = [0, 2, 7];
+    }
+    // Suspended 4
+    else if (chordType === "SUS4") {
+        intervals = [0, 5, 7];
+    }
+    else {
+        // Default to major if chord type not recognized
+        intervals = [0, 4, 7];
+    }
+    
+    // Convert intervals to actual notes
+    const notes = intervals.map(interval => {
+        const noteIndex = (rootIndex + interval) % 12;
+        return NOTE_NAMES[noteIndex];
+    });
+    
+    return notes;
+}
