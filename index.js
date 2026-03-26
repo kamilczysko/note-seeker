@@ -156,24 +156,37 @@ function removeSilence(signal, sampleRate) {
     return signal.slice(startSample, endSample);
 }
 
+let isRecording = false;
+let activeStopRecording = null;
+let activeCountdownInterval = null;
+
 document.getElementById("record").onclick = async () => {
     const recordBtn = document.getElementById("record");
+    const playBtn = document.getElementById("play");
+
+    if (isRecording) {
+        if (activeStopRecording) activeStopRecording();
+        return;
+    }
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         alert("Microphone recording is not supported in this browser.");
         return;
     }
 
     const originalHTML = recordBtn.innerHTML;
-    const playBtn = document.getElementById("play");
     const originalPlayDisabled = playBtn ? playBtn.disabled : false;
 
-    recordBtn.disabled = true;
+    isRecording = true;
+    activeStopRecording = null;
+
     if (playBtn) playBtn.disabled = true;
     recordBtn.classList.add("recording");
-    recordBtn.innerText = "Recording 5s...";
 
-    const DURATION_SECONDS = 5;
+    const DURATION_SECONDS = 5; // max length; user can stop earlier by pressing the button again
     const PROCESSOR_BUFFER_SIZE = 4096;
+    const startedAtMs = Date.now();
+    const endsAtMs = startedAtMs + DURATION_SECONDS * 1000;
 
     let stream = null;
     let audioCtx = null;
@@ -195,11 +208,27 @@ document.getElementById("record").onclick = async () => {
         let resolveDone;
         const donePromise = new Promise((resolve) => (resolveDone = resolve));
 
+        const updateCountdown = () => {
+            const remainingMs = endsAtMs - Date.now();
+            const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+            recordBtn.innerText = `Recording ${remainingSeconds}s...`;
+        };
+
+        // Initial label + periodic update
+        updateCountdown();
+        if (activeCountdownInterval) clearInterval(activeCountdownInterval);
+        activeCountdownInterval = setInterval(updateCountdown, 100);
+
         const stopRecording = () => {
             if (done) return;
             done = true;
 
+            recordBtn.innerText = "Processing...";
+
             try {
+                if (activeCountdownInterval) clearInterval(activeCountdownInterval);
+                activeCountdownInterval = null;
+
                 processor && processor.disconnect();
                 source && source.disconnect();
                 stream && stream.getTracks().forEach((t) => t.stop());
@@ -211,6 +240,7 @@ document.getElementById("record").onclick = async () => {
 
             resolveDone();
         };
+        activeStopRecording = stopRecording;
 
         processor.onaudioprocess = (e) => {
             if (done) return;
@@ -268,7 +298,7 @@ document.getElementById("record").onclick = async () => {
             document.getElementById("notes").innerText = notes.filter((note) => note != '');
         });
 
-        // Initial recognition for the full 5 seconds (after trimming).
+        // Initial recognition for the recorded/trimmed audio.
         const notes = [...new Set(findNote(sampleRate, sound))].filter((n) => n !== "");
         const chord = calculateIntervals(notes);
         document.getElementById("notes").innerText = notes.filter((note) => note != '').join(", ");
@@ -277,7 +307,12 @@ document.getElementById("record").onclick = async () => {
         console.error(err);
         alert("Could not record audio: " + (err && err.message ? err.message : String(err)));
     } finally {
-        recordBtn.disabled = false;
+        isRecording = false;
+        activeStopRecording = null;
+
+        if (activeCountdownInterval) clearInterval(activeCountdownInterval);
+        activeCountdownInterval = null;
+
         recordBtn.classList.remove("recording");
         recordBtn.innerHTML = originalHTML;
         if (playBtn) playBtn.disabled = originalPlayDisabled;
