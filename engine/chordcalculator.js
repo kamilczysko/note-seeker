@@ -24,21 +24,6 @@ const CHORD_TEMPLATES = {
     }
 };
 
-function matchChordTemplate(intervals, base) {
-    const templates = CHORD_TEMPLATES[base];
-    let bestMatch = null;
-    let maxHits = -1;
-    for (let [name, pattern] of Object.entries(templates)) {
-        const hits = pattern.filter(i => Array.from(intervals).includes(i)).length;
-        if (hits > maxHits) {
-            maxHits = hits;
-            bestMatch = name;
-        }
-    }
-
-    return bestMatch;
-}
-
 function calculateIntervals(notes) {
     let uniqeNotes = Array.from(new Set(notes)).map((note) => ({ note: note, number: NOTE_NAMES.indexOf(note) }))
     const notesIntervals = []
@@ -157,176 +142,163 @@ function formatChord(c) {
 
 function detectFinalChord(allIntervals) {
     const candidates = [];
-    let alteredChordCandidate = null;
 
     for (const noteData of allIntervals) {
         const intervals = Array.from(normalizeIntervals(noteData.intervals));
         const root = noteData.note.note;
+        const rootIndex = NOTE_NAMES.indexOf(root);
 
         const base = detectBase(intervals);
         if (!base) continue;
 
-        const templateName = matchChordTemplate(intervals, base);
-        
-        // Check if template is a perfect match (all template notes are in intervals)
-        let isPerfectMatch = false;
-        if (templateName) {
-            const templates = CHORD_TEMPLATES[base];
-            const pattern = templates[templateName];
-            if (pattern) {
-                // Perfect match if all pattern notes are present and no extra notes
-                isPerfectMatch = pattern.every(i => intervals.includes(i)) && 
-                                 pattern.length === intervals.length;
-            }
-        }
-
-        // If perfect match, add to candidates with high priority
-        if (isPerfectMatch && templateName) {
-            candidates.push({
-                root,
-                base,
-                templateName,
-                intervals,
-                score: scoreChord(intervals, base, []),
-                isPerfect: true
-            });
-        } else if (!isPerfectMatch && templateName) {
-            // If not a perfect match but has a template, add it as a fallback
-            candidates.push({
-                root,
-                base,
-                templateName,
-                intervals,
-                score: scoreChord(intervals, base, []),
-                isPerfect: false
-            });
-        } else if (!isPerfectMatch && !templateName) {
-            // If no template match, try altered chord detection
-            const alteredChord = detectAlteredChord(intervals, base, root);
-            if (alteredChord) {
-                // Save as fallback but don't return yet
-                alteredChordCandidate = alteredChord;
-            }
+        // Try to detect the chord with alterations first
+        const detectedChord = detectChordWithAlterations(intervals, base, root, rootIndex);
+        if (detectedChord) {
+            candidates.push(detectedChord);
         }
     }
 
-    // If we found perfect or template matches, use them
+    // If we found candidates, sort them by quality score
     if (candidates.length > 0) {
-        // Sort by isPerfect first (true = higher priority), then by score
+        // Sort deterministically so ambiguous pitch sets map to a stable name.
         candidates.sort((a, b) => {
-            if (a.isPerfect !== b.isPerfect) {
-                return b.isPerfect - a.isPerfect;
+            // 1) Prefer simplest naming: fewer alterations
+            if (a.alterationCount !== b.alterationCount) {
+                return a.alterationCount - b.alterationCount;
             }
-            return b.score - a.score;
+
+            // 2) Prefer chords that fit the detected pitch set more "cleanly"
+            if (a.cleanliness !== b.cleanliness) {
+                return b.cleanliness - a.cleanliness; // higher cleanliness = better
+            }
+
+            // 3) Prefer higher template coverage (how many template tones matched)
+            if (a.templateMatchPercent !== b.templateMatchPercent) {
+                return b.templateMatchPercent - a.templateMatchPercent; // higher coverage = better
+            }
+
+            // 4) Prefer perfect template matches
+            if (a.isPerfect !== b.isPerfect) {
+                return a.isPerfect ? -1 : 1; // perfect first
+            }
+
+            // 5) Final deterministic tiebreaker: lower root index
+            if (a.rootIndex !== b.rootIndex) {
+                return a.rootIndex - b.rootIndex;
+            }
+
+            // 6) Absolute last tie-breaker: lexical chord name
+            return String(a.name).localeCompare(String(b.name));
         });
         
-        const best = candidates[0];
-
-        let name = best.root;
-        if (best.base === "minor") name += "m";
-        if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("m")) name += best.templateName.replace("maj",""); 
-        if ((best.templateName.includes("7") || best.templateName.includes("9") || best.templateName.includes("11") || best.templateName.includes("13")) && !best.base.includes("maj")) name += best.templateName.replace("m",""); 
-        else if (best.templateName !== "m") name += best.templateName//.replace("m",""); 
-        return name;
-    }
-
-    // If no perfect matches, use the altered chord if we found one
-    if (alteredChordCandidate) {
-        return alteredChordCandidate;
+        return candidates[0].name;
     }
 
     return null;
 }
 
-function detectAlteredChord(intervals, base, root) {
-    // Get all available templates for this base
+function detectChordWithAlterations(intervals, base, root, rootIndex) {
     const templates = CHORD_TEMPLATES[base];
-    let bestTemplateMatch = null;
+    let bestMatch = null;
     let bestMatchCount = 0;
     let bestTemplateName = null;
     let unaccountedIntervals = [];
 
-    // Try to find the best matching template and identify alterations
+    // Find the best matching template
     for (let [name, pattern] of Object.entries(templates)) {
         const matches = pattern.filter(i => intervals.includes(i));
         const unmatched = intervals.filter(i => !pattern.includes(i));
         
         if (matches.length > bestMatchCount) {
             bestMatchCount = matches.length;
-            bestTemplateMatch = pattern;
+            bestMatch = pattern;
             bestTemplateName = name;
             unaccountedIntervals = unmatched;
         }
     }
 
-    if (bestMatchCount < 3) return null; // Need at least root, 3rd, 5th
+    // Need at least root, 3rd, 5th (3 notes minimum)
+    if (bestMatchCount < 3) return null;
 
-    // Check if unaccounted intervals are alterations of expected notes
+    // Check if it's a perfect match
+    const isPerfect = bestMatch.every(i => intervals.includes(i)) && 
+                      bestMatch.length === intervals.length;
+
+    // Calculate template match percentage (how many of the template notes are in our intervals)
+    const templateMatchPercent = bestMatchCount / bestMatch.length;
+    
+    // Calculate cleanliness score: penalize extra unmatched notes
+    // (Gm11 with 0 extra has higher score than Csus2 with 3 extra)
+    const cleanliness = 1 - (unaccountedIntervals.length / intervals.length);
+
+    // Calculate root commonality: how "expected" is this root for the detected chord base?
+    // Root (0), 3rd (3 or 4), and 5th (7) are most common - score them highly
+    let rootCommonality = 0;
+    if (intervals.includes(0)) rootCommonality += 2; // Root is most important
+    if (intervals.includes(3) || intervals.includes(4)) rootCommonality += 1; // 3rd
+    if (intervals.includes(7)) rootCommonality += 1; // 5th
+    rootCommonality = rootCommonality > 0 ? 1 : 0; // Normalize to 0 or 1
+
+    // Identify alterations
     const alterations = [];
-    
     for (const unmatched of unaccountedIntervals) {
-        // Map unmatched intervals to alterations
-        if (unmatched === 6) {
-            // 6 is #11 (5 + 1) or b5 (7 - 1)
-            if (!intervals.includes(5)) alterations.push("#11");
-            else alterations.push("#5");
-        }
-        else if (unmatched === 8) {
-            // 8 is #5 (7 + 1) or b6
-            if (!intervals.includes(7)) alterations.push("#5");
-            else alterations.push("b6");
-        }
-        else if (unmatched === 1) alterations.push("b9");
-        else if (unmatched === 3 && !intervals.includes(4)) alterations.push("b3");
+        const alt = identifyAlteration(unmatched, intervals);
+        if (alt) alterations.push(alt);
     }
 
-    // Format the chord name with alterations  
+    // Format the chord name
     let name = root;
-    
-    if (base === "minor") {
-        name += "m";
-    }
-    
-    if (bestTemplateName) {
-        // Add the base chord extension
-        if (bestTemplateName === "maj7") {
-            name += "maj7";
-        } else if (bestTemplateName === "m7") {
-            name += "m7";
-        } else if (bestTemplateName === "m9") {
-            name += "m9";
-        } else if (bestTemplateName === "m11") {
-            name += "m11";
-        } else if (bestTemplateName === "m13") {
-            name += "m13";
-        } else if (bestTemplateName === "7") {
-            name += "7";
-        } else if (bestTemplateName === "9") {
-            name += "9";
-        } else if (bestTemplateName === "11") {
-            name += "11";
-        } else if (bestTemplateName === "13") {
-            name += "13";
-        } else if (bestTemplateName === "maj9") {
-            name += "maj9";
-        } else if (bestTemplateName === "maj13") {
-            name += "maj13";
-        } else if (bestTemplateName !== "maj" && base !== "minor") {
-            // For anything else in major
-            if (!name.includes("m")) {
-                name += bestTemplateName;
-            }
-        }
-    }
-    
-    // Add alterations
-    if (alterations.length > 0) {
-        for (const alt of alterations) {
-            name += alt;
+    if (base === "minor") name += "m";
+
+    // Add template extension
+    if (bestTemplateName !== "m") {
+        if (base === "major") {
+            if (bestTemplateName === "maj7") name += "maj7";
+            else if (bestTemplateName === "maj9") name += "maj9";
+            else if (bestTemplateName === "maj13") name += "maj13";
+            else if (bestTemplateName !== "maj") name += bestTemplateName;
+        } else if (base === "minor") {
+            if (bestTemplateName.startsWith("m")) name += bestTemplateName.substring(1); // Skip the "m"
+            else name += bestTemplateName;
+        } else if (base === "sus") {
+            name += bestTemplateName;
         }
     }
 
-    return name.length > root.length ? name : null; // Return null if no alterations were added
+    // Add alterations
+    for (const alt of alterations) {
+        name += alt;
+    }
+
+    return {
+        name,
+        root,
+        rootIndex,
+        base,
+        isPerfect,
+        alterationCount: alterations.length,
+        templateMatchPercent,
+        cleanliness,
+        rootCommonality,
+        score: scoreChord(intervals, base, alterations)
+    };
+}
+
+function identifyAlteration(interval, allIntervals) {
+    // Map unmatched intervals to alterations
+    if (interval === 1) return "b9";
+    if (interval === 3 && !allIntervals.includes(4)) return "b3";
+    if (interval === 6) {
+        // 6 could be b5 or #11
+        if (!allIntervals.includes(5) && !allIntervals.includes(7)) return "b5";
+        if (allIntervals.includes(5) && !allIntervals.includes(7)) return "#11";
+        if (!allIntervals.includes(5) && allIntervals.includes(7)) return "#5";
+        return "#5";
+    }
+    if (interval === 8) return "#5";
+    if (interval === 9 && !allIntervals.includes(10) && !allIntervals.includes(11)) return "b6";
+    
+    return null;
 }
 
 function getNotesFromChord(chordName) {

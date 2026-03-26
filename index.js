@@ -100,4 +100,6 @@ document.getElementById("chordNameInput").oninput = () => {
     const chordName = document.getElementById("chordNameInput").value;
     const notes = getNotesFromChord(chordName);
     document.getElementById("notesFromChord").innerText = notes.join(", ");
+    const canonical = calculateIntervals(notes);
+    document.getElementById("canonicalChordFromChordName").innerText = canonical ?? "";
 };
