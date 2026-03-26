@@ -199,6 +199,11 @@ function findNote(samplingFreq, signal, numberOfNotes = 8) {
     const spectrumX = spectrum.x
     const spectrumY = spectrum.y
 
+    // Use harmonic product spectrum to suppress higher harmonics and
+    // better estimate fundamentals in real microphone recordings.
+    // Lower harmonic product count so fundamentals are not suppressed too aggressively.
+    const spectrumHpsY = hps(spectrumY, 3)
+
     const LOW_FREQ = 50
     const HIGH_FREQ = 4200
     const lowBin = freqToBin(LOW_FREQ, freqStep)
@@ -206,22 +211,29 @@ function findNote(samplingFreq, signal, numberOfNotes = 8) {
 
     let maxAmp = 0
     for (let i = lowBin; i <= highBin; i++) {
-        if (spectrumY[i] > maxAmp) maxAmp = spectrumY[i]
+        if (spectrumHpsY[i] > maxAmp) maxAmp = spectrumHpsY[i]
     }
 
-    const noiseThreshold = maxAmp * 0.08
+    // Lower threshold so quieter chord tones (like 9ths / 5ths) don't get dropped.
+    const noiseThreshold = maxAmp * 0.035
 
     const peaks = []
     for (let i = lowBin + 5; i <= highBin - 5; i++) {
-        let isLocalMax = spectrumY[i] > noiseThreshold
+        let isLocalMax = spectrumHpsY[i] > noiseThreshold
 
-        for (let offset = 1; offset <= 5 && isLocalMax; offset++) {
-            if (spectrumY[i] <= spectrumY[i - offset] || spectrumY[i] <= spectrumY[i + offset]) {
+        // Less strict neighborhood check helps when peaks are broad or slightly shifted.
+        for (let offset = 1; offset <= 3 && isLocalMax; offset++) {
+            if (
+                spectrumHpsY[i] <= spectrumHpsY[i - offset] ||
+                spectrumHpsY[i] <= spectrumHpsY[i + offset]
+            ) {
                 isLocalMax = false
             }
         }
 
         if (isLocalMax) {
+            // Use original spectrum for interpolation (more stable frequency estimate),
+            // but keep HPS for peak selection.
             const interpolated = parabolicInterpolation(spectrumX, spectrumY, i)
             peaks.push({
                 freq: interpolated.freq,
@@ -233,19 +245,6 @@ function findNote(samplingFreq, signal, numberOfNotes = 8) {
 
     peaks.sort((a, b) => b.amp - a.amp)
 
-    function isHarmonicOfAny(freq, fundamentals) {
-        for (const fund of fundamentals) {
-            for (let h = 2; h <= 5; h++) {
-                const expectedFreq = fund * h
-                const ratio = freq / expectedFreq
-                if (ratio > 0.98 && ratio < 1.02) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
     const detectedFreqs = []
     const detectedNotes = new Set()
 
@@ -253,10 +252,6 @@ function findNote(samplingFreq, signal, numberOfNotes = 8) {
         if (detectedNotes.size >= numberOfNotes) break
 
         const freq = peak.freq
-
-        if (detectedFreqs.length > 0 && isHarmonicOfAny(freq, detectedFreqs)) {
-            continue
-        }
 
         const noteName = freqToNote(freq, false)
 
@@ -286,7 +281,9 @@ function findNote(samplingFreq, signal, numberOfNotes = 8) {
             }
         }
 
-        const minAcceptableAmp = maxPeakAmp * 0.15
+        // Allow lower-amplitude notes (otherwise some chord tones disappear).
+        // With HPS we often get a smaller dynamic range, so keep this lenient.
+        const minAcceptableAmp = maxPeakAmp * 0.05
         const filteredFreqs = []
         const filteredNotes = new Set()
 

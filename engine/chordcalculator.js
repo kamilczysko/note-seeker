@@ -167,10 +167,9 @@ function detectFinalChord(allIntervals) {
                 return a.isPerfect ? -1 : 1; // perfect first
             }
 
-            // 2) Prefer interpretations that explicitly require alterations
-            // This keeps cases like Dm11#5 <-> (D,F,C,E,G,A#) consistent.
+            // 2) Prefer simpler interpretations: fewer alterations
             if (a.alterationCount !== b.alterationCount) {
-                return b.alterationCount - a.alterationCount; // higher = better
+                return a.alterationCount - b.alterationCount; // lower = better
             }
 
             // 3) Prefer chords that fit the detected pitch set more "cleanly" (fewer extras)

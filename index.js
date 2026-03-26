@@ -32,12 +32,12 @@ document.getElementById("wavInput").onchange = async (e) => {
         rangeDurationInSeconds = duration
         const startSample = rangeStartInSeconds * sampleRate
         const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate
-        const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample))
+        const notes = findNote(sampleRate, Array.from(sound).slice(startSample, endSample), 8)
         const chord = calculateIntervals(notes)
         document.getElementById("resultChord").innerText = chord
         document.getElementById("notes").innerText = notes.filter((note) => note != '')
     })
-    const notes = [...new Set(findNote(sampleRate, sound))]
+    const notes = [...new Set(findNote(sampleRate, sound, 8))]
     const chord = calculateIntervals(notes)
     document.getElementById("resultChord").innerText = chord
     document.getElementById("notes").innerText = notes.filter((note) => note != '')
@@ -125,7 +125,7 @@ function removeSilence(signal, sampleRate) {
         if (rms > maxRms) maxRms = rms;
     }
 
-    const threshold = maxRms * 0.15;
+    const threshold = maxRms * 0.12;
     if (!isFinite(threshold) || threshold <= 0) return signal;
 
     let startFrame = -1;
@@ -148,10 +148,14 @@ function removeSilence(signal, sampleRate) {
     if (startFrame === -1 || endFrame === -1 || endFrame < startFrame) return signal;
 
     // Keep a small padding around the detected region.
-    const paddingSeconds = 0.03;
+    const paddingSeconds = 0.04;
     const paddingFrames = Math.floor((paddingSeconds * sampleRate) / frameSize);
     const startSample = Math.max(0, (startFrame - paddingFrames) * frameSize);
     const endSample = Math.min(signal.length, (endFrame + 1 + paddingFrames) * frameSize);
+
+    const trimmedDurationSeconds = (endSample - startSample) / sampleRate;
+    // If the trimming becomes too aggressive, frequency resolution drops and note picking gets unstable.
+    if (trimmedDurationSeconds < 1.0) return signal;
 
     return signal.slice(startSample, endSample);
 }
@@ -223,7 +227,7 @@ document.getElementById("record").onclick = async () => {
             if (done) return;
             done = true;
 
-            recordBtn.innerText = "Processing...";
+    recordBtn.innerText = "Processing...";
 
             try {
                 if (activeCountdownInterval) clearInterval(activeCountdownInterval);
@@ -291,7 +295,7 @@ document.getElementById("record").onclick = async () => {
             const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate;
 
             const slice = Array.from(sound).slice(startSample, endSample);
-            const notes = findNote(sampleRate, slice);
+            const notes = findNote(sampleRate, slice, 8);
             const chord = calculateIntervals(notes);
 
             document.getElementById("resultChord").innerText = chord;
@@ -299,7 +303,7 @@ document.getElementById("record").onclick = async () => {
         });
 
         // Initial recognition for the recorded/trimmed audio.
-        const notes = [...new Set(findNote(sampleRate, sound))].filter((n) => n !== "");
+        const notes = [...new Set(findNote(sampleRate, sound, 8))].filter((n) => n !== "");
         const chord = calculateIntervals(notes);
         document.getElementById("notes").innerText = notes.filter((note) => note != '').join(", ");
         document.getElementById("resultChord").innerText = chord;
