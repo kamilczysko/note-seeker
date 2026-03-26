@@ -103,3 +103,183 @@ document.getElementById("chordNameInput").oninput = () => {
     const canonical = calculateIntervals(notes);
     document.getElementById("canonicalChordFromChordName").innerText = canonical ?? "";
 };
+
+function removeSilence(signal, sampleRate) {
+    // Trim low-energy frames so pitch detection / playback aren't affected by silence.
+    const frameSize = Math.max(256, Math.floor(sampleRate * 0.02)); // ~20ms
+    const frameCount = Math.floor(signal.length / frameSize);
+    if (frameCount <= 0) return signal;
+
+    const rmsByFrame = new Float32Array(frameCount);
+    let maxRms = 0;
+
+    for (let f = 0; f < frameCount; f++) {
+        const start = f * frameSize;
+        let sumSq = 0;
+        for (let i = 0; i < frameSize; i++) {
+            const v = signal[start + i];
+            sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / frameSize);
+        rmsByFrame[f] = rms;
+        if (rms > maxRms) maxRms = rms;
+    }
+
+    const threshold = maxRms * 0.15;
+    if (!isFinite(threshold) || threshold <= 0) return signal;
+
+    let startFrame = -1;
+    let endFrame = -1;
+    for (let f = 0; f < frameCount; f++) {
+        if (rmsByFrame[f] >= threshold) {
+            startFrame = f;
+            break;
+        }
+    }
+
+    for (let f = frameCount - 1; f >= 0; f--) {
+        if (rmsByFrame[f] >= threshold) {
+            endFrame = f;
+            break;
+        }
+    }
+
+    // If we couldn't detect any "non-silent" frames, keep the original signal.
+    if (startFrame === -1 || endFrame === -1 || endFrame < startFrame) return signal;
+
+    // Keep a small padding around the detected region.
+    const paddingSeconds = 0.03;
+    const paddingFrames = Math.floor((paddingSeconds * sampleRate) / frameSize);
+    const startSample = Math.max(0, (startFrame - paddingFrames) * frameSize);
+    const endSample = Math.min(signal.length, (endFrame + 1 + paddingFrames) * frameSize);
+
+    return signal.slice(startSample, endSample);
+}
+
+document.getElementById("record").onclick = async () => {
+    const recordBtn = document.getElementById("record");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Microphone recording is not supported in this browser.");
+        return;
+    }
+
+    const originalHTML = recordBtn.innerHTML;
+    const playBtn = document.getElementById("play");
+    const originalPlayDisabled = playBtn ? playBtn.disabled : false;
+
+    recordBtn.disabled = true;
+    if (playBtn) playBtn.disabled = true;
+    recordBtn.classList.add("recording");
+    recordBtn.innerText = "Recording 5s...";
+
+    const DURATION_SECONDS = 5;
+    const PROCESSOR_BUFFER_SIZE = 4096;
+
+    let stream = null;
+    let audioCtx = null;
+    let source = null;
+    let processor = null;
+
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new AudioContext();
+        source = audioCtx.createMediaStreamSource(stream);
+        processor = audioCtx.createScriptProcessor(PROCESSOR_BUFFER_SIZE, 1, 1);
+
+        const sampleRateLocal = audioCtx.sampleRate;
+        const maxSamples = Math.floor(sampleRateLocal * DURATION_SECONDS);
+        const samples = new Float32Array(maxSamples);
+        let offset = 0;
+
+        let done = false;
+        let resolveDone;
+        const donePromise = new Promise((resolve) => (resolveDone = resolve));
+
+        const stopRecording = () => {
+            if (done) return;
+            done = true;
+
+            try {
+                processor && processor.disconnect();
+                source && source.disconnect();
+                stream && stream.getTracks().forEach((t) => t.stop());
+            } catch (e) {}
+
+            try {
+                if (audioCtx && audioCtx.state !== "closed") audioCtx.close();
+            } catch (e) {}
+
+            resolveDone();
+        };
+
+        processor.onaudioprocess = (e) => {
+            if (done) return;
+            const input = e.inputBuffer.getChannelData(0);
+            const remaining = maxSamples - offset;
+            if (remaining <= 0) {
+                stopRecording();
+                return;
+            }
+
+            const toCopy = Math.min(input.length, remaining);
+            samples.set(input.subarray(0, toCopy), offset);
+            offset += toCopy;
+
+            if (offset >= maxSamples) {
+                stopRecording();
+            }
+        };
+
+        source.connect(processor);
+        // Connect to destination so ScriptProcessor actually receives callbacks.
+        processor.connect(audioCtx.destination);
+
+        await donePromise;
+
+        const recordedSignal = samples.subarray(0, offset);
+        const cleanedSignal = removeSilence(recordedSignal, sampleRateLocal);
+
+        // Populate the same globals used by the WAV flow,
+        // so plot + playback work for the recorded audio.
+        sound = cleanedSignal;
+        sampleRate = sampleRateLocal;
+        rangeStartInSeconds = 0;
+        rangeDurationInSeconds = sound.length;
+
+        // Plot the recorded/cleaned audio.
+        const data = [[], []];
+        for (let i = 0; i < sound.length; i++) {
+            data[0].push(i / sampleRate);
+            data[1].push(sound[i]);
+        }
+
+        refreshPlot(data, (start, duration) => {
+            rangeStartInSeconds = start;
+            rangeDurationInSeconds = duration;
+
+            const startSample = rangeStartInSeconds * sampleRate;
+            const endSample = (rangeDurationInSeconds + rangeStartInSeconds) * sampleRate;
+
+            const slice = Array.from(sound).slice(startSample, endSample);
+            const notes = findNote(sampleRate, slice);
+            const chord = calculateIntervals(notes);
+
+            document.getElementById("resultChord").innerText = chord;
+            document.getElementById("notes").innerText = notes.filter((note) => note != '');
+        });
+
+        // Initial recognition for the full 5 seconds (after trimming).
+        const notes = [...new Set(findNote(sampleRate, sound))].filter((n) => n !== "");
+        const chord = calculateIntervals(notes);
+        document.getElementById("notes").innerText = notes.filter((note) => note != '').join(", ");
+        document.getElementById("resultChord").innerText = chord;
+    } catch (err) {
+        console.error(err);
+        alert("Could not record audio: " + (err && err.message ? err.message : String(err)));
+    } finally {
+        recordBtn.disabled = false;
+        recordBtn.classList.remove("recording");
+        recordBtn.innerHTML = originalHTML;
+        if (playBtn) playBtn.disabled = originalPlayDisabled;
+    }
+};

@@ -162,24 +162,25 @@ function detectFinalChord(allIntervals) {
     if (candidates.length > 0) {
         // Sort deterministically so ambiguous pitch sets map to a stable name.
         candidates.sort((a, b) => {
-            // 1) Prefer simplest naming: fewer alterations
-            if (a.alterationCount !== b.alterationCount) {
-                return a.alterationCount - b.alterationCount;
+            // 1) Prefer perfect template matches
+            if (a.isPerfect !== b.isPerfect) {
+                return a.isPerfect ? -1 : 1; // perfect first
             }
 
-            // 2) Prefer chords that fit the detected pitch set more "cleanly"
+            // 2) Prefer interpretations that explicitly require alterations
+            // This keeps cases like Dm11#5 <-> (D,F,C,E,G,A#) consistent.
+            if (a.alterationCount !== b.alterationCount) {
+                return b.alterationCount - a.alterationCount; // higher = better
+            }
+
+            // 3) Prefer chords that fit the detected pitch set more "cleanly" (fewer extras)
             if (a.cleanliness !== b.cleanliness) {
                 return b.cleanliness - a.cleanliness; // higher cleanliness = better
             }
 
-            // 3) Prefer higher template coverage (how many template tones matched)
+            // 4) Prefer template match: which chord "structure" best explains the notes
             if (a.templateMatchPercent !== b.templateMatchPercent) {
                 return b.templateMatchPercent - a.templateMatchPercent; // higher coverage = better
-            }
-
-            // 4) Prefer perfect template matches
-            if (a.isPerfect !== b.isPerfect) {
-                return a.isPerfect ? -1 : 1; // perfect first
             }
 
             // 5) Final deterministic tiebreaker: lower root index
